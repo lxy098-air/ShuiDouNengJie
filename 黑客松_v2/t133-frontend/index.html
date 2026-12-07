@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>T133 照片接龙牌桌原型</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@200..900&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/style.css">
+  </head>
+  <body>
+    <main class="table" aria-label="T133 照片接龙牌桌">
+      <!-- 第一段：顶部栏 · 左标题+房间号 / 中接牌条件 / 右表盘+轮到谁 -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-title" aria-label="照片接龙"><span style="--d:0s">照</span><span style="--d:.18s">片</span><span style="--d:.36s">接</span><span style="--d:.54s">龙</span></div>
+          <span class="room-chip">房间 T133-207</span>
+        </div>
+        <div class="cond-tags" aria-label="当前接牌条件">
+          <span class="cond-tag person"><small>人物</small><span id="condPerson">—</span></span>
+          <span class="cond-tag place"><small>地点</small><span id="condPlace">—</span></span>
+          <span class="cond-tag event"><small>事件</small><span id="condEvent">—</span></span>
+        </div>
+        <div class="top-right">
+          <div class="dial" aria-hidden="true">
+            <canvas id="dialCv" width="112" height="112"></canvas>
+            <span class="dial-num" id="dialNum">20</span>
+          </div>
+          <span class="turn-chip" id="turnChip">轮到你了</span>
+        </div>
+      </header>
+
+      <!-- 光学焦距刻度尺：20 秒倒计时 -->
+      <div class="timer-row idle" id="timerWrap" aria-label="回合倒计时">
+        <span class="timer-label">本回合</span>
+        <div class="ruler" id="ruler">
+          <div class="ruler-ticks" id="rulerTicks"></div>
+          <div class="ruler-pointer"></div>
+        </div>
+        <span class="timer-num" id="timerNum"><span id="timerSec">20</span> 秒</span>
+      </div>
+
+      <!-- 第二段：中央牌桌区 -->
+      <section class="table-zone" id="tableZone" aria-label="中央牌桌">
+        <canvas id="dotField" aria-hidden="true"></canvas>
+        <!-- 顶部中央：妈妈 -->
+        <div class="seat seat-mom" id="oppMom">
+          <img class="avatar" src="assets/avatars/avatar-1.jpg" alt="妈妈的头像" style="object-position:78% 18%" />
+          <div class="s-meta">
+            <div class="s-name">妈妈</div>
+            <div class="s-sub">对家</div>
+          </div>
+          <span class="s-count">剩 <span id="momCount">7</span> 张</span>
+        </div>
+
+        <!-- 左中：爸爸 -->
+        <div class="seat seat-dad" id="oppDad">
+          <img class="avatar" src="assets/avatars/avatar-2.jpg" alt="爸爸的头像" style="object-position:50% 25%" />
+          <div class="s-meta">
+            <div class="s-name">爸爸</div>
+            <div class="s-sub">左家</div>
+          </div>
+          <span class="s-count">剩 <span id="dadCount">6</span> 张</span>
+        </div>
+
+        <!-- 中央：桌面大牌 + 牌堆 -->
+        <div class="center-cell">
+          <div class="center-row">
+            <div class="bigcard-wrap">
+              <div class="bigcard" id="bigCard">
+                <span class="corner tl dark" id="bigSuitTl">♠</span>
+                <span class="corner br dark" id="bigSuitBr">♠</span>
+                <div class="photo-frame" id="photoFrame">
+                  <img class="photo" id="bigImg" src="assets/avatars/avatar-3.jpg" alt="桌面上的照片牌" />
+                </div>
+                <div class="caption">
+                  <div class="cap-title" id="bigTitle"></div>
+                  <div class="cap-line" id="bigLine"></div>
+                  <div class="ana-tags" id="bigTags"></div>
+                </div>
+              </div>
+              <div class="bigcard-byline" id="bigBy"></div>
+            </div>
+            <div class="deck-pile" id="deckPile">
+              <div class="deck-stack" id="deckStack" aria-hidden="true"><i class="dc p2"></i><i class="dc p1"></i><i class="dc p0"></i></div>
+              <div class="deck-label">牌堆<br />剩 <b id="deckCount">24</b> 张</div>
+            </div>
+          </div>
+          <p class="status" id="status"></p>
+        </div>
+
+        <!-- 右中：小姨 -->
+        <div class="seat seat-aunt" id="oppAunt">
+          <img class="avatar" src="assets/avatars/avatar-4.jpg" alt="小姨的头像" style="object-position:52% 22%" />
+          <div class="s-meta">
+            <div class="s-name">小姨</div>
+            <div class="s-sub">右家</div>
+          </div>
+          <span class="s-count">剩 <span id="auntCount">6</span> 张</span>
+        </div>
+      </section>
+
+      <!-- 暴击说明：单独一行居中 -->
+      <p class="crit-note">回忆暴击 · 一张牌有<b>两项标签</b>与桌面相同时触发，可再出 1 张（追加的那张不能再触发暴击）</p>
+
+      <!-- 第三段：底部手牌区 -->
+      <section class="hand-zone" aria-label="你的手牌区">
+        <div class="hand-head">
+          <span class="hand-title">你的手牌 · <span id="handCount">0</span> 张</span>
+          <span class="hand-hint">亮框可接 · 红框可暴击 · 暗下去的接不上</span>
+          <span class="hand-actions">
+            <button class="end-bonus-btn" id="endBonusBtn" hidden>结束追加</button>
+            <button class="draw-btn" id="drawBtn" aria-label="摸一张牌">摸牌<span class="deck-n" id="drawDeckN">牌堆 24</span></button>
+          </span>
+        </div>
+        <div class="hand" id="hand" role="list" aria-label="我的手牌"></div>
+      </section>
+    </main>
+
+    <!-- 回忆暴击：全屏居中弹窗 -->
+    <div class="overlay" id="critOverlay" aria-hidden="true" role="dialog" aria-label="回忆暴击">
+      <div class="flash"></div>
+      <img class="crit-photo" id="critImg" src="assets/avatars/avatar-5.jpg" alt="暴击打出的照片" />
+      <div class="crit-word" aria-label="回忆暴击"><span style="--d:0s">回</span><span style="--d:.15s">忆</span><span style="--d:.3s">暴</span><span style="--d:.45s">击</span><span style="--d:.6s">！</span></div>
+      <div class="crit-sub" id="critSub"></div>
+      <div class="crit-actions">
+        <button class="crit-go-btn" id="critGoBtn">再出 1 张</button>
+        <button class="crit-end-btn" id="critEndBtn">结束追加</button>
+      </div>
+    </div>
+
+    <!-- 结算：全屏弹窗 -->
+    <div class="overlay" id="winOverlay" aria-hidden="true">
+      <div class="flash"></div>
+      <div class="win-card">
+        <img id="winImg" src="assets/avatars/avatar-6.jpg" alt="最后一张打出的照片" />
+        <h2>你先出完了！</h2>
+        <p id="winStats"></p>
+        <button class="again-btn" id="againBtn">再来一局</button>
+      </div>
+    </div>
+
+    <script src="js/app.js"></script>
+  </body>
+</html>
