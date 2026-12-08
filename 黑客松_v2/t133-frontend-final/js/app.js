@@ -59,11 +59,8 @@
         var s = SUITS[c.event] || '♠';
         return { ch: s, cls: (s === '♥' || s === '♦') ? 'red' : 'dark' };
       }
-      function cornerHtml(c){
-        var s = suitFor(c);
-        return '<span class="corner tl ' + s.cls + '">' + s.ch + '</span>' +
-               '<span class="corner br ' + s.cls + '">' + s.ch + '</span>';
-      }
+      // 牌面不放花色符号：角标会压住照片和标签文字，已整体去掉，cornerHtml 保留为空函数供各处调用
+      function cornerHtml(c){ return ''; }
       function anaTagsHtml(c){
         var extra = c.people.length > 1 ? '<span class="multi">等 ' + c.people.length + ' 人</span>' : '';
         return '' +
@@ -139,9 +136,6 @@
         $('bigTitle').textContent = c.title;
         $('bigLine').textContent = c.line;
         $('bigTags').innerHTML = anaTagsHtml(c);
-        var bs = suitFor(c);
-        $('bigSuitTl').textContent = bs.ch; $('bigSuitTl').className = 'corner tl ' + bs.cls;
-        $('bigSuitBr').textContent = bs.ch; $('bigSuitBr').className = 'corner br ' + bs.cls;
         $('bigBy').textContent = by + ' · ' + c.title;
         $('condPerson').textContent = c.people[0] + (c.people.length > 1 ? ' 等' + c.people.length + '人' : '');
         $('condPlace').textContent = c.place;
@@ -378,33 +372,31 @@
         ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true');
       }
 
-      // ---------- 光学焦距刻度尺 + 瑞士表盘 ----------
-      var TICKS = 121, TICK_SP = 12, tickEls = [];
-      (function buildRuler(){
-        var box = $('rulerTicks');
-        for (var i = 0; i < TICKS; i++) {
-          var t = document.createElement('div');
-          t.className = 'tick' + (i % 10 === 0 ? ' major' : '');
-          t.style.left = (i * TICK_SP) + 'px';
-          box.appendChild(t);
-          tickEls.push(t);
-        }
+      // ---------- 倒计时进度条 + 瑞士表盘 ----------
+      // 上下两排刻度：每秒一小格，5/10/15/20 是长刻度并标数字（0 处不标）
+      (function buildPbar(){
+        ['pbarTop', 'pbarBottom'].forEach(function(id){
+          var box = $(id);
+          for (var s = 0; s <= TURN_SECONDS; s++) {
+            var major = s % 5 === 0;
+            var t = document.createElement('div');
+            t.className = 'ptick' + (major ? ' major' : '');
+            t.style.left = (s / TURN_SECONDS * 100) + '%';
+            box.appendChild(t);
+            if (major && s > 0) {
+              var n = document.createElement('span');
+              n.className = 'pnum' + (s === TURN_SECONDS ? ' end' : '');
+              n.style.left = (s / TURN_SECONDS * 100) + '%';
+              n.textContent = s;
+              box.appendChild(n);
+            }
+          }
+        });
       })();
-      function gauss(d, sigma){ return Math.exp(-(d * d) / (2 * sigma * sigma)); }
       function paintRuler(){
-        var ruler = $('ruler');
-        var cx = ruler.clientWidth / 2;
-        var progress = 1 - state.timeLeft / TURN_SECONDS;
-        var idx = progress * (TICKS - 1);
-        $('rulerTicks').style.transform = 'translateX(' + (cx - idx * TICK_SP) + 'px)';
-        for (var i = 0; i < TICKS; i++) {
-          var d = i - idx;
-          var g = gauss(d, 3.4);
-          var t = tickEls[i];
-          t.style.height = (9 + 21 * g) + 'px';
-          t.style.opacity = (0.32 + 0.68 * gauss(d, 20)).toFixed(2);
-          t.style.background = g > 0.45 ? '#c99327' : (g > 0.12 ? '#b8934a' : '#a98f5f');
-        }
+        var pct = Math.max(0, Math.min(100, state.timeLeft / TURN_SECONDS * 100));
+        $('pbarFill').style.width = pct + '%';
+        $('pbarStar').style.left = pct + '%';
       }
       function paintDial(){
         var cv = $('dialCv');
@@ -472,6 +464,7 @@
           flapNum($('timerSec'), sec);
         }
         $('timerNum').classList.toggle('low', state.timeLeft <= 5);
+        $('timerWrap').classList.toggle('lowtime', state.timeLeft <= 5 && state.timeLeft > 0);
       }
       function onTimeout(){
         if (state.over || state.busy) return;
