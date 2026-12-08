@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { act, createGame, HAND_SIZE, legalCards, matches, resumeRedPacketTurn, takeBotTurn, takeTimedTurn, TURN_MS, wildChoices } from '../server/game.js';
+import { act, createGame, DECK_SIZE, HAND_SIZE, legalCards, matches, NORMAL_CARDS, resumeRedPacketTurn, takeBotTurn, takeTimedTurn, TURN_MS, wildChoices } from '../server/game.js';
 import { availableTags, manualTags, prepareDeck } from '../server/album.js';
 
 const tags = { person: ['小王', '小林'], place: ['海边'], event: ['旅行'] };
 const names = ['A', 'B', 'C', 'D', 'E'];
-const cards = Array.from({ length: 36 }, (_, index) => ({
-  id: String(index), photoId: String(index), tags, type: index < 32 ? 'normal' : index < 34 ? 'draw' : 'wild',
+const cards = Array.from({ length: DECK_SIZE }, (_, index) => ({
+  id: String(index), photoId: String(index), tags,
+  type: index === 32 || index === 33 ? 'draw' : index === 34 || index === 35 ? 'wild' : 'normal',
 }));
 
 for (const size of [3, 4, 5]) {
   test(`${size} 人各发六张，普通牌可接，功能牌分散`, () => {
     const seats = names.slice(0, size);
     const game = createGame(seats, cards, 0);
-    assert.equal(game.deck.length, 35 - size * HAND_SIZE);
-    assert.equal(new Set([...Object.values(game.hands).flat(), ...game.deck, game.referenceId]).size, 36);
+    assert.equal(game.deck.length, DECK_SIZE - 1 - size * HAND_SIZE);
+    assert.equal(new Set([...Object.values(game.hands).flat(), ...game.deck, game.referenceId]).size, DECK_SIZE);
+    assert.equal(new Set(Object.values(game.cards).filter(({ type }) => type === 'normal').map(({ photoId }) => photoId)).size, NORMAL_CARDS);
     assert.ok(seats.every((seat) => game.hands[seat].length === 6));
     assert.equal(game.deck.filter((id) => game.cards[id].type !== 'normal').length, 1);
     for (const [index, seat] of seats.entries()) {
@@ -26,11 +28,11 @@ for (const size of [3, 4, 5]) {
 }
 
 test('照片只有两个相邻接点时，五人仍能开局', () => {
-  const sparse = cards.map((card,index) => card.type !== 'normal' ? card : {
-    ...card, tags: { event: [String(index), String((index + 1) % 32)] },
-  });
+  const sparse = cards.filter(({ type }) => type === 'normal').map((card, index) => ({
+    ...card, tags: { event: [String(index), String((index + 1) % NORMAL_CARDS)] },
+  })).concat(cards.filter(({ type }) => type !== 'normal'));
   const game = createGame(names, sparse, 0);
-  assert.equal(game.deck.length, 5);
+  assert.equal(game.deck.length, DECK_SIZE - 1 - names.length * HAND_SIZE);
   for (const [index, seat] of names.entries()) {
     game.turn = index;
     assert.ok(legalCards(game, seat).length >= 1);
@@ -54,7 +56,7 @@ test('红包强制下家摸两张并跳过，持有红包也不能反制', () =>
   assert.deepEqual(legalCards(game, 'A'), []);
   assert.throws(() => act(game, 'A', { type: 'play', cardId: '33' }, 1), /不是你的回合/);
   assert.deepEqual(game.discard, ['32']);
-  assert.equal(game.events.filter(({ type }) => type === 'RESHUFFLE').length, 1);
+  assert.equal(game.events.filter(({ type }) => type === 'RECYCLE').length, 1);
   assert.deepEqual(game.events.at(-1), { seq: game.events.length, type: 'DRAW_TWO', playerId: 'C', nextPlayer: 'A', count: 2 });
 });
 
@@ -70,16 +72,19 @@ test('恢复旧的待反制状态时只结算一次，并在牌量不足时摸�
   assert.equal(game.players[game.turn], 'C');
 });
 
-test('普通摸牌也可抽回弃牌，所有牌耗尽后按手牌数量结算', () => {
+test('摸完原牌堆后按离桌顺序摸回旧牌，所有牌耗尽后按手牌数量结算', () => {
   const seats = ['A', 'B', 'C'];
   const game = createGame(seats, cards, 0);
-  Object.assign(game, { deck: [], discard: ['5'], referenceId: '0', condition: { event: ['不同的事件'] },
+  Object.assign(game, { deck: ['4'], discard: ['5', '6', '7'], referenceId: '0', condition: { event: ['不同的事件'] },
     hands: { A: ['1'], B: ['2'], C: ['3'] } });
   act(game, 'A', { type: 'draw' }, 1);
-  assert.deepEqual(game.hands.A, ['1','5']);
+  act(game, 'B', { type: 'draw' }, 2);
+  act(game, 'C', { type: 'draw' }, 3);
+  act(game, 'A', { type: 'draw' }, 4);
+  assert.deepEqual(game.hands, { A: ['1','4','7'], B: ['2','5'], C: ['3','6'] });
   assert.equal(game.referenceId, '0');
-  assert.deepEqual(game.events.map(({ type }) => type), ['RESHUFFLE','DRAW']);
-  for (let index = 0; index < seats.length; index++) act(game, seats[game.turn], { type: 'draw' }, index + 2);
+  assert.deepEqual(game.events.map(({ type }) => type), ['DRAW','RECYCLE','DRAW','DRAW','DRAW']);
+  for (let index = 0; index < seats.length; index++) act(game, seats[game.turn], { type: 'draw' }, index + 5);
   assert.deepEqual(game.winners, ['B','C']);
   assert.equal(game.phase, 'ended');
 });
@@ -173,16 +178,24 @@ test('人机优先接出暴击，并在追加回合出普通牌', () => {
 });
 
 test('组牌替换孤立高优先级照片并排除模糊照片', () => {
-  const photos = Array.from({ length: 32 }, (_, index) => ({ id: `photo-${index}`, hash: String(index), title: `照片 ${index}`,
+  const photos = Array.from({ length: NORMAL_CARDS }, (_, index) => ({ id: `photo-${index}`, hash: String(index), title: `照片 ${index}`,
     manual: { person: ['同一家庭'], place: ['海边'], event: ['旅行'] } }));
   photos.push({ id: 'isolated', hash: 'isolated', manual: { event: ['露营'] } });
   photos.push({ id: 'blur', hash: 'blur', manual: { event: ['旅行'] }, blurry: true });
   const messages = [];
-  const deck = prepareDeck(photos, { theme: '露营', seen: new Set(photos.slice(0, 32).map((photo) => photo.hash)),
+  const deck = prepareDeck(photos, { theme: '露营', seen: new Set(photos.slice(0, NORMAL_CARDS).map((photo) => photo.hash)),
     log: (stage, message) => messages.push({ stage, message }) });
-  assert.equal(deck.length, 36);
+  assert.equal(deck.length, DECK_SIZE);
   assert.equal(deck.some((card) => ['isolated', 'blur'].includes(card.photoId)), false);
   assert.ok(messages.some(({ stage }) => stage === '替换并复核'));
+});
+
+test('照片数量不能靠同一张照片凑齐', () => {
+  const photos = Array.from({ length: NORMAL_CARDS - 1 }, (_, index) => ({ id: `photo-${index}`, hash: String(index), manual: tags }));
+  photos.push({ ...photos[0], id: 'duplicate' });
+  assert.throws(() => prepareDeck(photos, { theme: '', seen: new Set(), log: () => {} }), /只有 51 张可用照片/);
+  const repeatedCards = cards.map((card) => card.id === '1' ? { ...card, photoId: cards[0].photoId } : card);
+  assert.throws(() => createGame(names, repeatedCards, 0), /52 张不同照片牌/);
 });
 
 test('只确认人物时保留模型识别的地点和事件，明确标记未知时不采用模型标签', () => {
@@ -195,13 +208,14 @@ test('只确认人物时保留模型识别的地点和事件，明确标记未�
 
 test('相同标签的候选牌按双模型关联重排', () => {
   const tags = { place: ['室内会场'], event: ['合影'] };
-  const photos = Array.from({ length: 34 }, (_, index) => {
+  const photos = Array.from({ length: NORMAL_CARDS + 2 }, (_, index) => {
     const vector = index < 2 ? [-1, 0] : [1, 0];
     return { id: `photo-${index}`, hash: `hash-${index}`, title: `照片 ${index}`, vision: { tags, semantic: vector, visual: vector } };
   });
   const logs = [];
   const deck = prepareDeck(photos, { theme: '', seen: new Set(), log: (stage, message) => logs.push({ stage, message }) });
-  assert.equal(deck.length, 36);
+  assert.equal(deck.length, DECK_SIZE);
   assert.equal(deck.some((card) => ['photo-0', 'photo-1'].includes(card.photoId)), false);
-  assert.ok(logs.some(({ stage, message }) => stage === '双模型关联' && message.includes('561 对场景关系')));
+  const pairs = photos.length * (photos.length - 1) / 2;
+  assert.ok(logs.some(({ stage, message }) => stage === '双模型关联' && message.includes(`${pairs} 对场景关系`)));
 });

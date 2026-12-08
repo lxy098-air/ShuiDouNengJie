@@ -24,14 +24,14 @@
         { key:'aunt', name:'小姨', el:'oppAunt', countKey:'aunt', countEl:'auntCount', poolKey:'auntPool' }
       ];
       var state = {
-        top: 'beach',
+        top: null,
         topBy: '妈妈开局',
         hand: ['seaside','field','sofa','cake','cafe','wedding','woods','baby'],
         momPool: ['hilltop'],
         dadPool: ['camera'],
         auntPool: ['park'],
         drawPool: ['balloons','dad','newborn'],
-        mom: 7, dad: 6, aunt: 6, deck: 24,
+        mom: 7, dad: 6, aunt: 6,
         played: 0, critUsed: 0, total: 1,
         busy: false, over: false,
         inCritBonus: false,
@@ -132,7 +132,8 @@
 
       function setTop(id, by){
         var c = CARDS[id];
-        var first = !$('bigTitle').textContent;
+        var first = state.top === null;
+        if (!first) state.drawPool.push(state.top);
         state.top = id; state.topBy = by;
         if (first) { $('bigImg').src = c.img; } else { flipPhotoTo(c.img); }
         $('bigImg').alt = c.title;
@@ -358,16 +359,16 @@
         setCount('momCount', state.mom);
         setCount('dadCount', state.dad);
         setCount('auntCount', state.aunt);
-        setCount('deckCount', state.deck);
-        $('drawDeckN').textContent = '牌堆 ' + state.deck;
+        setCount('deckCount', state.drawPool.length);
+        $('drawDeckN').textContent = '牌堆 ' + state.drawPool.length;
         syncDrawBtn();
       }
       function syncDrawBtn(){
         var btn = $('drawBtn');
         var myTurn = !state.busy && !state.over;
         var anyPlayable = state.hand.some(function(id){ return relations(id, state.top).length > 0; });
-        btn.classList.toggle('glow', myTurn && !anyPlayable && state.deck > 0);
-        btn.disabled = state.over || state.deck <= 0;
+        btn.classList.toggle('glow', myTurn && !anyPlayable && state.drawPool.length > 0);
+        btn.disabled = !myTurn || state.drawPool.length === 0;
       }
       function setActiveOpp(key){
         OPPONENTS.forEach(function(o){ $(o.el).classList.toggle('active', o.key === key); });
@@ -485,7 +486,7 @@
           playable.sort(function(x, y){ return relations(y, state.top).length - relations(x, state.top).length; });
           setStatus('时间到，自动打出「' + CARDS[playable[0]].title + '」。');
           onPlay(playable[0], null);
-        } else if (state.deck > 0) {
+        } else if (state.drawPool.length) {
           setStatus('时间到，没有能接的牌，自动摸一张。');
           doDraw(true);
         } else {
@@ -637,8 +638,8 @@
             setTop(pick, o.name + '打出的');
             var critNote = pickRel.length >= 2 ? ' 两项相同，本可暴击——' + o.name + '选择稳一手，只出这一张。' : '';
             setStatus(o.name + '用 <b>' + relText(pickRel) + '</b> 接上了「' + CARDS[pick].title + '」。' + critNote);
-          } else if (state.deck > 0) {
-            state.deck--;
+          } else if (state.drawPool.length) {
+            pool.push(state.drawPool.shift());
             state[o.countKey]++;
             setStatus(o.name + '没有能接的，从牌堆 <b>摸了一张牌</b>。');
           } else {
@@ -661,8 +662,10 @@
         var anyPlayable = state.hand.some(function(id){ return relations(id, state.top).length > 0; });
         if (anyPlayable) {
           setStatus('轮到你了，点一张 <b>亮起来</b> 的牌接上「' + CARDS[state.top].title + '」；红框的牌有两项相同，能触发暴击。20 秒内出牌。');
-        } else {
+        } else if (state.drawPool.length) {
           setStatus('手里没有能接的牌了，点头牌区右上角发亮的 <b>摸牌</b> 按钮摸一张。');
+        } else {
+          setStatus('暂时没有能接或能摸的牌，计时结束后轮到下一家。');
         }
         startTimer();
       }
@@ -717,22 +720,15 @@
 
       // ---------- 摸牌：3D 牌栈洗牌补位 + 顶卡弧线飞入手牌 ----------
       function doDraw(fromAuto){
-        if (state.busy || state.over || state.deck <= 0) return;
+        if (state.busy || state.over || !state.drawPool.length) return;
         stopTimer();
-        state.busy = true; syncDrawBtn();
+        state.busy = true;
         var id = state.drawPool.shift();
+        syncCounts();
         flyCardToHand(function(){
-          state.deck--;
-          if (id) {
-            state.hand.push(id);
-            state.lastArrived = id;
-            setStatus('你从牌堆摸到了「' + CARDS[id].title + '」（人物 ' + CARDS[id].people[0] + ' / 地点 ' + CARDS[id].place + ' / 事件 ' + CARDS[id].event + '），看看能不能接上。');
-          } else {
-            setStatus('牌堆摸空了，这一轮先跳过。');
-            syncCounts();
-            setTimeout(function(){ opponentTurn(0); }, 800);
-            return;
-          }
+          state.hand.push(id);
+          state.lastArrived = id;
+          setStatus('你从牌堆摸到了「' + CARDS[id].title + '」（人物 ' + CARDS[id].people[0] + ' / 地点 ' + CARDS[id].place + ' / 事件 ' + CARDS[id].event + '），看看能不能接上。');
           renderHand(); syncCounts();
           var anyPlayable = state.hand.some(function(x){ return relations(x, state.top).length > 0; });
           if (state.inCritBonus) {
@@ -963,4 +959,4 @@
       setStatus('妈妈用「海边日落全家福」开了局。看顶部栏的接牌条件，点一张 <b>亮起来</b> 的牌接上它，红框牌两项相同可触发暴击。');
       paintTimer();
       startTimer();
-    
+

@@ -1,0 +1,274 @@
+[hidden] {
+  display: none !important;
+}
+
+.lobby {
+  width: min(780px, calc(100% - 28px));
+  margin: 24px auto;
+  padding: clamp(16px, 4vw, 36px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(160deg, var(--card-white), var(--paper-2));
+  box-shadow: var(--shadow);
+}
+
+.lobby-header,
+.lobby-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.lobby-header,
+.room-header {
+  justify-content: space-between;
+}
+
+.lobby-header h1 {
+  font: clamp(38px, 8vw, 58px) "Ma Shan Zheng", "Noto Serif SC", serif;
+  margin: 0;
+}
+
+.lobby a {
+  color: var(--terra-deep);
+  text-underline-offset: .2em;
+}
+
+.lobby-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.lobby-grid.single-player {
+  grid-template-columns: 1fr;
+}
+
+.lobby-panel {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-white);
+  color: var(--ink);
+}
+
+.lobby-panel h2,
+.lobby-panel h3 {
+  margin: 0 0 10px;
+}
+
+.lobby-panel p {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.lobby-panel label,
+.lobby-panel form {
+  min-width: 0;
+}
+
+form.lobby-panel,
+.wild-dialog form,
+.lobby-panel label {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.lobby-panel input,
+.lobby-panel select,
+.lobby-panel button {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card-white);
+  color: var(--ink);
+  font: inherit;
+}
+
+.lobby-panel button {
+  width: auto;
+  min-height: 40px;
+}
+
+.lobby-panel .lobby-primary {
+  background: var(--terra-deep);
+  border-color: var(--terra-deep);
+  color: var(--card-white);
+}
+
+.lobby-panel button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+#joinCode { text-transform: uppercase; }
+#lobbyMessage:empty { display: none; }
+#lobbyMessage { overflow-wrap: anywhere; }
+.room-home { margin-left: auto; }
+
+.room-players {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+}
+
+.room-players li {
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 5px 9px;
+  overflow-wrap: anywhere;
+}
+
+.room-album {
+  margin: 12px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+
+.lobby-panel .file-button {
+  position: relative;
+  cursor: pointer;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-button:focus-within { outline: 2px solid var(--sage); }
+.file-button:has(input:disabled) { opacity: .5; }
+
+.room-album details {
+  margin-top: 12px;
+}
+
+.room-album summary { cursor: pointer; }
+.photo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 10px;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.photo-editor {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 8px;
+}
+
+.photo-editor img {
+  width: 100%;
+  height: 95px;
+  border-radius: 5px;
+  object-fit: cover;
+  background: var(--paper);
+}
+
+.photo-editor strong { overflow-wrap: anywhere; }
+.lobby-panel .photo-check {
+  display: flex;
+  align-items: center;
+}
+.photo-check input { width: auto; }
+.wild-dialog { max-width: calc(100% - 28px); }
+.wild-dialog::backdrop { background: rgb(55 40 27 / .6); }
+.seat-extra { grid-area: extra; justify-self: center; }
+
+.online-table .table-zone.has-extra-seat {
+  grid-template-columns: minmax(90px, 136px) repeat(2, minmax(0, 1fr)) minmax(90px, 136px);
+  grid-template-areas: ". mom extra ." "dad center center aunt";
+}
+
+.online-table .seat .s-name {
+  max-width: 94px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.online-table .hand {
+  justify-content: safe center;
+  overflow-x: auto;
+  padding: 12px 4px 6px;
+}
+
+.online-table .hcard:disabled { cursor: default; }
+.online-table .status { overflow-wrap: anywhere; }
+.special-card-art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 2.4;
+  border-radius: 4px;
+  background: var(--paper-2);
+  color: var(--terra-deep);
+  font-size: 28px;
+}
+.special-card-art.wild { color: var(--sage); }
+.online-table .turn-chip {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.online-table .ruler-ticks {
+  bottom: 0;
+  height: 100%;
+  width: var(--remaining, 100%);
+  transition: width .25s ease;
+  background: repeating-linear-gradient(90deg, #ad915f 0 1px, transparent 1px 12px),
+              linear-gradient(90deg, #eadbc0, #dfc38e);
+}
+
+.online-table .ruler-pointer { left: var(--remaining, 100%); }
+
+@media (max-width: 700px) {
+  .lobby-grid { grid-template-columns: 1fr; }
+  .lobby-panel input, .lobby-panel select { font-size: 16px; }
+  .lobby-panel button, .lobby-panel .file-button { min-height: 44px; }
+  .online-table .hand-zone { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .online-table .timer-row {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .online-table .deck-pile { display: none; }
+  .online-table .crit-note {
+    display: block;
+    padding: 6px 12px;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .online-table .table-zone,
+  .online-table .table-zone.has-extra-seat {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "dad mom extra aunt" "center center center center";
+    overflow: visible;
+  }
+  .online-table .table-zone .seat {
+    flex-direction: column;
+    width: 100%;
+    gap: 4px;
+    padding: 4px;
+    text-align: center;
+  }
+  .online-table .seat .avatar { width: 30px; height: 30px; }
+  .online-table .seat .s-name { max-width: 64px; }
+}

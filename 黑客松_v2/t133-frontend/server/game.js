@@ -1,7 +1,8 @@
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 5;
 export const HAND_SIZE = 6;
-export const NORMAL_CARDS = 32;
+export const NORMAL_CARDS = 52;
+export const DECK_SIZE = NORMAL_CARDS + 4;
 export const TURN_MS = 20_000;
 export const CATEGORIES = { person: '人物', place: '地点／场景', event: '事件' };
 const RED_PACKET_DRAW = 2;
@@ -28,8 +29,9 @@ export function createGame(playerIds, cards, now = Date.now()) {
   }
   const ordinary = cards.filter((card) => card.type === 'normal');
   const special = cards.filter((card) => card.type !== 'normal');
-  if (ordinary.length !== NORMAL_CARDS || special.length !== 4 || cards.length !== 36) {
-    throw new Error('牌库需要 32 张普通照片牌和 4 张功能牌。');
+  if (cards.length !== DECK_SIZE || ordinary.length !== NORMAL_CARDS ||
+      new Set(ordinary.map(({ photoId }) => photoId)).size !== NORMAL_CARDS) {
+    throw new Error(`牌库需要 ${NORMAL_CARDS} 张不同照片牌和 4 张功能牌。`);
   }
   const openings = shuffle(ordinary).map((reference) => ({
     reference,
@@ -103,9 +105,10 @@ function draw(game, id, count) {
   let drawn = 0;
   while (drawn < count) {
     if (!game.deck.length && game.discard.length) {
-      game.deck = shuffle(game.discard);
+      // Draw uses pop(), so the oldest discarded card belongs at the end.
+      game.deck = game.discard.toReversed();
       game.discard = [];
-      event(game, 'RESHUFFLE');
+      event(game, 'RECYCLE');
     }
     if (!game.deck.length) break;
     game.hands[id].push(game.deck.pop());

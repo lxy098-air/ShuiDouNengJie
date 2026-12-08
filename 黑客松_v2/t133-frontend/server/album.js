@@ -184,7 +184,7 @@ export function prepareDeck(photos, { theme, seen, log }) {
         selected = repaired;
         break;
       }
-      log('替换并复核', `第 ${attempt + 1} 轮未找到通过校验的 32 张组合`);
+      log('替换并复核', `第 ${attempt + 1} 轮未找到通过校验的 ${NORMAL_CARDS} 张组合`);
     }
     if (selected === firstDraft) throw new Error('本批照片暂时无法组成可玩牌库，请补充具有共同标签的照片。');
   }
@@ -195,7 +195,7 @@ export function prepareDeck(photos, { theme, seen, log }) {
     return { id: photo.id, photoId: photo.id, title: photo.title, type: 'normal', tags };
   });
   return [...normal, ...['draw', 'draw', 'wild', 'wild'].map((type, index) => ({
-    id: `special-${index + 1}`, photoId: normal[index].photoId, type,
+    id: `special-${index + 1}`, type,
     title: type === 'draw' ? '红包炸弹' : '全家福', tags: {},
   }))];
 }

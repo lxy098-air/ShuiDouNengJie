@@ -1,26 +1,27 @@
-# T133 前后端整合说明
+# 前后端整合
 
-这个仓库现在前后端放在一起：前端是最新演示版，后端是队友的 MemoryChain Server。
+前端通过 HTTP 创建和加入房间、管理相册并读取照片，通过 Socket.IO 发送准备和对局操作、接收房间快照。联机时，发牌、合法操作、倒计时、机器人和结算由后端管理。
 
-## 结构
+## 运行两个进程
 
-- `dist/index.html` —— 当前最新演示版（在线演示页导出的单文件，含照片上传、多选、整个文件夹上传、3–5 人可选、骰子定先手、机器人慢速出牌）。后端启动后就从 `dist/` 提供这个页面。
-- `server/` —— 后端（Node + Socket.IO + Python 视觉服务）：`index.js`（HTTP/WS 入口）、`game.js`（接龙规则）、`album.js`（组牌/标签）、`vision.py` + `vision_labels.py`（视觉打标签，SigLIP 2 + DINOv2，首次运行需从 Hugging Face 下载模型）、`README.md`（后端原说明）。
-- `test/` —— 后端测试（`game.test.js`、`online.test.js`，共 17 个用例）。
-- `package.json` / `package-lock.json` —— 后端依赖（express、multer、sharp、socket.io），Node ≥ 24。
-- `requirements-vision.txt` —— 视觉服务 Python 依赖。
-- `.gitignore` —— 后端原文件。
+在项目目录安装依赖后，分别在两个终端执行：
 
-## 怎么跑
-
-```bash
-npm install
+```sh
 npm start
 ```
 
-后端起来后打开 `http://localhost:3000`（端口以 `server/index.js` 为准），看到的就是 `dist/` 里的演示页。
+```sh
+npm run frontend
+```
 
-## 两点实话
+默认前端地址为 `http://localhost:8080`，后端端口为 `3000`。在同一局域网访问时，用前端机器的局域网 IP 加前端端口打开页面，默认配置会使用同一个主机名连接后端端口。
 
-1. **演示页目前仍是单机跑后端 `game.js` 的规则，还没有真正调后端接口。** 联机房间、照片上传到服务器、视觉打标签都没接——页面里的上传、组牌、3–5 人、骰子都是浏览器本地跑的。真要连起来，需要前端加 Socket.IO 客户端、走 `POST /api/rooms` 等接口，那是下一步。
-2. **仓库根目录原有的 `index.html`、`css/`、`js/`、`assets/` 是更早的脚本演示版，这次没删、也没动。** 当前演示版以 `dist/` 为准。
+## 自定义部署
+
+- 后端接受 `PORT`。前端静态服务接受 `FRONTEND_PORT` 和 `MEMORY_BACKEND_URL`。前端进程也读取 `PORT` 作为默认后端端口。
+- 通过同一台电脑上的反向代理提供 HTTPS 时，可以将后端的 `MEMORY_HOST` 设置为 `127.0.0.1`，代理直接转发到这个本地地址。
+- 配置非默认前端来源时，在后端进程中设置 `MEMORY_FRONTEND_ORIGINS`。值为逗号分隔的完整来源，含协议及非默认端口。
+- 将 `web/` 发布到其他静态托管服务时，在部署副本的 `connection.json` 中设置 `backendUrl` 为后端源地址，如 `https://api.example.com`。同源部署可使用空配置 `{}`。
+- 反向代理需要转发 `/api/`、`/socket.io/` 及其 WebSocket 升级请求。
+
+后端的照片、房间数据库和识别缓存由 `MEMORY_DATA_DIR` 指定，默认写入 `data/`。

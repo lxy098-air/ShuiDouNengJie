@@ -5,19 +5,93 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
-    <title>T133 照片接龙牌桌原型</title>
+    <title>T133 照片接龙</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@200..900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/online.css">
   </head>
   <body>
-    <main class="table" aria-label="T133 照片接龙牌桌">
+    <section class="lobby" id="onlineLobby" aria-labelledby="lobbyTitle">
+      <header class="lobby-header">
+        <h1 id="lobbyTitle">照片接龙</h1>
+        <a href="?demo=1" id="gameModeLink">单人体验</a>
+      </header>
+      <p id="lobbyMessage" role="status"></p>
+
+      <div class="lobby-grid" id="lobbyEntry">
+        <form class="lobby-panel" id="createRoom">
+          <h2>创建房间</h2>
+          <label>昵称 <input name="name" maxlength="18" required autocomplete="nickname" /></label>
+          <label>相册主题（可选） <input name="theme" maxlength="40" /></label>
+          <div class="lobby-row" id="createSeats">
+            <label>总人数 <select name="capacity"><option>3</option><option>4</option><option>5</option></select></label>
+            <label>机器人 <select name="botCount" id="createBots"></select></label>
+          </div>
+          <button class="lobby-primary">创建房间</button>
+        </form>
+        <form class="lobby-panel" id="joinRoom">
+          <h2>加入房间</h2>
+          <label>昵称 <input name="name" maxlength="18" required autocomplete="nickname" /></label>
+          <label>房间码 <input name="code" id="joinCode" maxlength="6" pattern="[0-9A-Fa-f]{6}" required autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+          <button class="lobby-primary">加入房间</button>
+        </form>
+      </div>
+
+      <section class="lobby-panel" id="roomLobby" hidden aria-labelledby="roomTitle">
+        <div class="lobby-row room-header">
+          <h2 id="roomTitle"></h2>
+          <button id="copyInvite" type="button">复制邀请链接</button>
+        </div>
+        <input id="roomInvite" readonly aria-label="邀请链接" hidden />
+        <p id="roomConnection" role="status"></p>
+        <ul id="roomPlayers" class="room-players"></ul>
+        <p id="roomHint"></p>
+        <section class="room-album" id="roomAlbum" hidden aria-labelledby="albumTitle">
+          <h3 id="albumTitle">房主相册</h3>
+          <p>每局使用 52 张不同照片。每次最多选择 80 张，每张不超过 14 MB。</p>
+          <div class="lobby-row">
+            <label class="file-button">选择照片 <input type="file" id="photoFiles" accept="image/*,.heic,.heif,.tif,.tiff" multiple /></label>
+            <label class="file-button">选择文件夹 <input type="file" id="photoFolder" webkitdirectory multiple /></label>
+            <label>机器人 <select id="roomBots"></select></label>
+          </div>
+          <p id="albumStatus" role="status"></p>
+          <div class="lobby-row">
+            <button id="retryAnalysis" type="button" hidden>重试识别</button>
+            <button id="prepareDeck" class="lobby-primary" type="button">生成牌库</button>
+          </div>
+          <details id="albumDetails">
+            <summary>查看照片、编辑标签和排除照片</summary>
+            <div id="photoList" class="photo-list"></div>
+          </details>
+        </section>
+        <div class="lobby-row">
+          <button id="readyPlayer" type="button">准备</button>
+          <button id="startGame" class="lobby-primary" type="button" hidden>开始对局</button>
+          <a href="?" class="room-home">返回首页</a>
+        </div>
+      </section>
+    </section>
+
+    <template id="photoEditor">
+      <form class="photo-editor">
+        <img alt="" />
+        <strong></strong>
+        <label>人物（逗号分隔） <input name="person" /></label>
+        <label>地点 <input name="place" maxlength="24" /></label>
+        <label>事件 <input name="event" maxlength="24" /></label>
+        <label class="photo-check"><input name="excluded" type="checkbox" /> 排除这张照片</label>
+        <button>保存</button>
+      </form>
+    </template>
+
+    <main class="table" id="gameTable" aria-label="T133 照片接龙牌桌" hidden>
       <!-- 第一段：顶部栏 · 左标题+房间号 / 中接牌条件 / 右表盘+轮到谁 -->
       <header class="topbar">
         <div class="brand">
           <div class="brand-title" aria-label="照片接龙"><span style="--d:0s">照</span><span style="--d:.18s">片</span><span style="--d:.36s">接</span><span style="--d:.54s">龙</span></div>
-          <span class="room-chip">房间 T133-207</span>
+          <span class="room-chip" id="tableRoom">房间 T133-207</span>
         </div>
         <div class="cond-tags" aria-label="当前接牌条件">
           <span class="cond-tag person"><small>人物</small><span id="condPerson">—</span></span>
@@ -86,7 +160,7 @@
             </div>
             <div class="deck-pile" id="deckPile">
               <div class="deck-stack" id="deckStack" aria-hidden="true"><i class="dc p2"></i><i class="dc p1"></i><i class="dc p0"></i></div>
-              <div class="deck-label">牌堆<br />剩 <b id="deckCount">24</b> 张</div>
+              <div class="deck-label">牌堆<br />剩 <b id="deckCount">0</b> 张</div>
             </div>
           </div>
           <p class="status" id="status"></p>
@@ -101,6 +175,14 @@
           </div>
           <span class="s-count">剩 <span id="auntCount">6</span> 张</span>
         </div>
+        <div class="seat seat-extra" id="oppExtra" hidden>
+          <img class="avatar" src="assets/avatars/avatar-6.jpg" alt="" />
+          <div class="s-meta">
+            <div class="s-name"></div>
+            <div class="s-sub"></div>
+          </div>
+          <span class="s-count">剩 <span id="extraCount"></span> 张</span>
+        </div>
       </section>
 
       <!-- 暴击说明：单独一行居中 -->
@@ -113,7 +195,7 @@
           <span class="hand-hint">亮框可接 · 红框可暴击 · 暗下去的接不上</span>
           <span class="hand-actions">
             <button class="end-bonus-btn" id="endBonusBtn" hidden>结束追加</button>
-            <button class="draw-btn" id="drawBtn" aria-label="摸一张牌">摸牌<span class="deck-n" id="drawDeckN">牌堆 24</span></button>
+            <button class="draw-btn" id="drawBtn" aria-label="摸一张牌">摸牌<span class="deck-n" id="drawDeckN">牌堆 0</span></button>
           </span>
         </div>
         <div class="hand" id="hand" role="list" aria-label="我的手牌"></div>
@@ -143,6 +225,17 @@
       </div>
     </div>
 
-    <script src="js/app.js"></script>
+    <dialog class="lobby-panel wild-dialog" id="wildDialog" aria-labelledby="wildTitle">
+      <form id="wildForm">
+        <h2 id="wildTitle">全家福 · 选择接牌条件</h2>
+        <label>标签 <select id="wildChoice" required></select></label>
+        <div class="lobby-row">
+          <button class="lobby-primary">确认打出</button>
+          <button type="button" id="cancelWild">取消</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="js/start.js"></script>
   </body>
 </html>

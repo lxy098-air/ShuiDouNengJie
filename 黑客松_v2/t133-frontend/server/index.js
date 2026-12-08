@@ -1,8 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { Worker } from 'node:worker_threads';
 import { existsSync, mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -12,11 +14,31 @@ import multer from 'multer';
 import sharp from 'sharp';
 import { Server } from 'socket.io';
 import { availableTags, decodePhotoName, manualTags, prepareDeck, VISION_CACHE_SCHEMA } from './album.js';
-import { act, CATEGORIES, createGame, legalCards, MAX_PLAYERS, MIN_PLAYERS, resumeRedPacketTurn, takeBotTurn, takeTimedTurn, wildChoices } from './game.js';
+import { act, CATEGORIES, createGame, DECK_SIZE, legalCards, MAX_PLAYERS, MIN_PLAYERS, NORMAL_CARDS, resumeRedPacketTurn, takeBotTurn, takeTimedTurn, wildChoices } from './game.js';
 
 const app = express();
 const http = createServer(app);
-const io = new Server(http);
+const frontendPort = Number(process.env.FRONTEND_PORT ?? 8080);
+const lanAddresses = Object.values(networkInterfaces()).flat()
+  .filter((entry) => entry.family === 'IPv4' && !entry.internal)
+  .map((entry) => entry.address);
+const frontendOrigins = process.env.MEMORY_FRONTEND_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean)
+  ?? ['localhost', '127.0.0.1', ...lanAddresses].map((host) => `http://${host}:${frontendPort}`);
+const io = new Server(http, { cors: { origin: frontendOrigins } });
+
+app.use('/api', (req, res, next) => {
+  const origin = req.get('Origin');
+  res.vary('Origin');
+  if (frontendOrigins.includes(origin)) {
+    res.set({
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    });
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
 const data = resolve(process.env.MEMORY_DATA_DIR ?? 'data');
 const media = join(data, 'media');
 const incoming = join(data, 'incoming');
@@ -62,7 +84,7 @@ function photoView(room, photo) {
 }
 
 function cardView(room, card) {
-  return { ...card, image: `/api/rooms/${room.code}/media/${card.photoId}` };
+  return card.type === 'normal' ? { ...card, image: `/api/rooms/${room.code}/media/${card.photoId}` } : card;
 }
 
 function connected(room, player) {
@@ -81,12 +103,12 @@ function snapshot(room, player) {
       connected: connected(room, member), count: game?.hands[member.id].length,
     })),
     photos: room.host === player.id ? room.photos.map((photo) => photoView(room, photo)) : [],
-    photoCount: room.photos.length, analysis: room.analysis,
+    photoCount: room.photos.length, requiredPhotos: NORMAL_CARDS, analysis: room.analysis,
     logs: room.logs.slice(-40), error: room.error,
     game: game && {
       turn: current, phase: game.phase, deadline: game.deadline, condition: game.condition, wild: game.wild,
       reference: cardView(room, game.cards[game.referenceId]),
-      deckCount: game.deck.length, discardCount: game.discard.length,
+      deckCount: game.deck.length + game.discard.length, discardCount: game.discard.length,
       hand: game.hands[player.id].map((id) => cardView(room, game.cards[id])),
       legal: personal, allowDraw: current === player.id && game.phase === 'turn' && !personal.length,
       wildChoices: personal.some((id) => game.cards[id].type === 'wild') ? wildChoices(game) : [],
@@ -234,6 +256,15 @@ function uploadError(error, _req, res, next) {
   next(error);
 }
 
+function decodeHeic(path) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./heic-worker.js', import.meta.url), { workerData: path });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', () => reject(new Error('无法解码 HEIC 照片')));
+  });
+}
+
 app.post('/api/rooms/:code/photos', access, requireHost, upload.array('photos', 80), uploadError, async (req, res) => {
   const room = req.room;
   let locked = false;
@@ -252,10 +283,14 @@ app.post('/api/rooms/:code/photos', access, requireHost, upload.array('photos', 
         continue;
       }
       try {
-        const image = sharp(file.path, { limitInputPixels: 60_000_000 }).rotate();
+        let image = sharp(file.path, { limitInputPixels: 60_000_000 }).rotate();
         const metadata = await image.metadata();
         if (!['jpeg', 'png', 'webp', 'heif', 'avif', 'tiff'].includes(metadata.format) ||
             Math.min(metadata.width ?? 0, metadata.height ?? 0) < 180) throw new Error('文件格式或尺寸不符合要求');
+        if (metadata.compression === 'hevc') {
+          const { data, width, height } = await decodeHeic(file.path);
+          image = sharp(data, { raw: { width, height, channels: 4 }, limitInputPixels: 60_000_000 });
+        }
         const normalized = await image.resize({ width: 1500, height: 1500, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 86 }).toBuffer();
         const hash = createHash('sha256').update(normalized).digest('hex');
         if (room.photos.some((photo) => photo.hash === hash)) throw new Error('相册中已有相同照片');
@@ -414,7 +449,7 @@ async function prepare(room) {
     const seen = new Set(db.prepare('SELECT hash FROM exposure').all().map((row) => row.hash));
     room.cards = prepareDeck(room.photos, { theme: room.theme, seen, log });
     room.status = 'ready';
-    log('组牌完成', '32 张普通牌和 4 张功能牌，已通过接牌图校验');
+    log('组牌完成', `${NORMAL_CARDS} 张不同照片牌和 4 张功能牌，已通过接牌图校验`);
   } catch (error) {
     room.status = 'lobby';
     room.error = error.message;
@@ -425,7 +460,9 @@ async function prepare(room) {
 app.post('/api/rooms/:code/prepare', access, requireHost, (req, res) => {
   albumUnlocked(req.room);
   if (activeUploads.has(req.room.code)) throw new Error('请等待照片上传结束。');
-  if (req.room.photos.filter((photo) => !photo.excluded && !photo.blurry).length < 32) throw new Error('至少需要 32 张可用照片，建议导入 50–80 张。');
+  if (req.room.photos.filter((photo) => !photo.excluded && !photo.blurry).length < NORMAL_CARDS) {
+    throw new Error(`至少需要 ${NORMAL_CARDS} 张可用的不同照片，建议导入 60–80 张。`);
+  }
   req.room.status = 'preparing';
   req.room.error = null;
   changed(req.room);
@@ -533,10 +570,8 @@ io.on('connection', (socket) => {
 });
 
 const dist = resolve('dist');
-if (existsSync(join(dist, 'index.html'))) {
-  app.use(express.static(dist));
-  app.get('/', (_req, res) => res.sendFile(join(dist, 'index.html')));
-}
+const web = fileURLToPath(new URL('../web/', import.meta.url));
+app.use(express.static(existsSync(join(dist, 'index.html')) ? dist : web));
 
 app.use((error, _req, res, _next) => {
   if (res.headersSent) return;
@@ -545,6 +580,11 @@ app.use((error, _req, res, _next) => {
 
 for (const room of rooms.values()) {
   if (resumeRedPacketTurn(room.game)) changed(room);
+  if (room.status === 'ready' && !room.game && room.cards?.length !== DECK_SIZE) {
+    invalidateDeck(room);
+    room.error = `每局现在需要 ${NORMAL_CARDS} 张不同照片，请补充相册后重新组牌。`;
+    save(room);
+  }
   if (room.status === 'preparing') {
     room.status = 'lobby';
     room.error = '上次组牌任务被中断，请重新开始。';
@@ -558,10 +598,11 @@ for (const room of rooms.values()) {
 }
 
 const port = Number(process.env.PORT ?? 3000);
-http.listen(port, '0.0.0.0', () => {
+const bindHost = process.env.MEMORY_HOST ?? '0.0.0.0';
+http.listen(port, bindHost, () => {
   const bound = http.address().port;
   console.log(`MemoryChain listening on http://localhost:${bound}`);
-  for (const entry of Object.values(networkInterfaces()).flat()) {
-    if (entry.family === 'IPv4' && !entry.internal) console.log(`LAN: http://${entry.address}:${bound}`);
+  if (bindHost === '0.0.0.0') {
+    for (const address of lanAddresses) console.log(`LAN: http://${address}:${bound}`);
   }
 });

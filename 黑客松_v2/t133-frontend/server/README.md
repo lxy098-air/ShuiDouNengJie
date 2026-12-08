@@ -1,10 +1,10 @@
 # MemoryChain Server（黑客松项目后端）
 
-黑客松项目「这也能接」的独立后端仓库：Node.js (Express + Socket.IO) 游戏服务器 + Python 视觉服务。
+黑客松项目「这也能接」的 Node.js 游戏服务器（Express + Socket.IO）和 Python 视觉服务。
 
 ## 结构
 
-- `server/index.js` — HTTP / WebSocket 入口（Express + Socket.IO，静态托管构建产物）
+- `server/index.js` — HTTP / WebSocket 入口，默认也托管 `web/` 前端
 - `server/game.js` — 核心玩法逻辑（接龙、红包回合、机器人出牌等）
 - `server/album.js` — 相册 / 牌组 / 标签处理
 - `server/vision.py` + `server/vision_labels.py` — Python 视觉识别服务（照片打标签）

@@ -10,7 +10,7 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { io } from 'socket.io-client';
 import { VISION_CACHE_SCHEMA } from '../server/album.js';
-import { HAND_SIZE } from '../server/game.js';
+import { DECK_SIZE, HAND_SIZE, NORMAL_CARDS } from '../server/game.js';
 
 async function until(check, message, limit = 8000) {
   const expires = Date.now() + limit;
@@ -75,7 +75,7 @@ test('3、4、5 人对局均支持上传、识别、组牌、重连和结算', {
     await rm(storage, { recursive: true, force: true, maxRetries: 3 });
   });
   const base = await until(() => output.match(/http:\/\/localhost:\d+/)?.[0], '本地服务未启动');
-  const assets = await Promise.all(Array.from({ length: 32 }, (_, index) => fixturePhoto(index)));
+  const assets = await Promise.all(Array.from({ length: NORMAL_CARDS }, (_, index) => fixturePhoto(index)));
   const modelTags = { place: ['海边'], event: ['旅行'] };
   const cacheDatabase = new DatabaseSync(join(storage, 'rooms.sqlite'));
   try {
@@ -105,7 +105,7 @@ test('3、4、5 人对局均支持上传、识别、组牌、重连和结算', {
     const uploaded = await uploadAlbum(base, path, owner.token, assets);
     assert.equal(uploaded.status, 200);
     const album = await uploaded.json();
-    assert.equal(album.added.length, 32, JSON.stringify(album.rejected));
+    assert.equal(album.added.length, NORMAL_CARDS, JSON.stringify(album.rejected));
     await until(() => clients[0].view.analysis?.status === 'ready', '导入后未自动加载识别结果');
     assert.equal(clients[0].view.photos[0].title, '照片0');
     for (const photo of clients[0].view.photos) {
@@ -120,7 +120,7 @@ test('3、4、5 人对局均支持上传、识别、组牌、重连和结算', {
     assert.equal((await clients[0].socket.emitWithAck('start')).ok, true);
     await until(() => clients.every(({ view }) => view.game?.hand.length === HAND_SIZE), '未给全部玩家发牌');
     const first = clients[0].view;
-    assert.equal(first.game.deckCount, 35 - HAND_SIZE * capacity);
+    assert.equal(first.game.deckCount, DECK_SIZE - 1 - HAND_SIZE * capacity);
     const target = clients.at(-1);
     const privateIds = new Set(clients[1].view.game.hand.map((card) => card.photoId));
     const hidden = target === clients[1] ? null : target.view.game.hand.find((card) => card.type === 'normal' && !privateIds.has(card.photoId));
